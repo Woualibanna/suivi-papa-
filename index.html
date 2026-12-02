@@ -1,0 +1,2220 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Suivi Soins Papa — Protocole Médical & Planning Fratrie</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Police Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <!-- Firebase Compat SDKs (chargés de façon non-bloquante pour synchro Cloud optionnelle) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js" defer></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js" defer></script>
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* Masquer les barres de défilement horizontales tout en gardant le scroll tactile */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes pulse-border {
+      0%, 100% { border-color: rgb(225 29 72); }
+      50% { border-color: rgb(253 164 175); }
+    }
+    .animate-urgent {
+      animation: pulse-border 2s infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen pb-28 selection:bg-indigo-100">
+
+  <!-- ========================================================================
+       BANDEAU SUPÉRIEUR FIXE : IDENTITÉ, SYNCHRO & SÉLECTEUR D'AIDANT ACTIF
+  ======================================================================== -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs">
+    <div class="max-w-3xl mx-auto px-3 sm:px-4 pt-3 pb-2.5">
+      <!-- Ligne 1 : Titre + Actions rapides -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+              <path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-base sm:text-lg font-black tracking-tight text-slate-900 truncate">
+              Suivi Soins Papa
+            </h1>
+            <div id="sync-status-badge" class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              <span>Sauvegarde locale active</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <!-- Bouton Minuteur 5 min rapide -->
+          <button
+            type="button"
+            onclick="startEyeTimer('Collyre')"
+            class="px-2.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-extrabold flex items-center gap-1 active:scale-95 transition"
+            title="Lancer un minuteur de 5 minutes entre deux collyres"
+          >
+            <span>⏱️</span>
+            <span>5 min</span>
+          </button>
+
+          <!-- Bouton WhatsApp -->
+          <button
+            type="button"
+            onclick="shareDailyWhatsApp()"
+            class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs active:scale-95 transition"
+            title="Envoyer le résumé du jour sur WhatsApp"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+            </svg>
+            <span class="hidden sm:inline">WhatsApp</span>
+          </button>
+
+          <!-- Bouton Paramètres / Synchro Cloud -->
+          <button
+            type="button"
+            onclick="openSettingsModal()"
+            class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 active:scale-95 transition"
+            title="Paramètres, Synchro Cloud & Sauvegarde"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Ligne 2 : Sélecteur rapide de l'aidant qui valide ("Qui valide ?") -->
+      <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 shrink-0">
+          Qui valide :
+        </span>
+        <div id="caregiver-pills" class="flex items-center gap-1.5">
+          <!-- Injecté par JS -->
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       BANDEAU MINUTEUR FLOTTANT PERSISTANT (5 MINUTES COLLYRES)
+  ======================================================================== -->
+  <div id="floating-timer-bar" class="hidden sticky top-[106px] z-20 max-w-3xl mx-auto px-3 pt-2">
+    <div class="bg-emerald-900 text-white rounded-2xl px-4 py-2.5 shadow-lg border-2 border-emerald-400 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="text-xl animate-bounce">⏱️</span>
+        <div class="min-w-0">
+          <div class="text-xs font-bold text-emerald-200 truncate" id="timer-label-text">
+            Intervalle 5 min entre deux collyres
+          </div>
+          <div class="text-lg font-black font-mono tracking-wider" id="timer-countdown-text">
+            05:00
+          </div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onclick="resetEyeTimer()"
+          class="px-2.5 py-1.5 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-xs font-bold"
+        >
+          Relancer
+        </button>
+        <button
+          type="button"
+          onclick="stopEyeTimer()"
+          class="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs font-bold"
+        >
+          Fermer
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       CONTENEUR PRINCIPAL DES ONGLETS
+  ======================================================================== -->
+  <main id="app-content" class="max-w-3xl mx-auto px-3 sm:px-4 pt-4 space-y-4">
+    <!-- Rendu dynamique par JavaScript -->
+  </main>
+
+  <!-- ========================================================================
+       BARRE DE NAVIGATION INFÉRIEURE FIXE (4 ONGLETS)
+  ======================================================================== -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-lg">
+    <div class="max-w-3xl mx-auto grid grid-cols-4 gap-1 p-1.5">
+      <button
+        type="button"
+        id="nav-btn-soins"
+        onclick="switchTab('soins')"
+        class="py-2 px-1 rounded-2xl flex flex-col items-center justify-center gap-1 transition bg-indigo-600 text-white font-extrabold"
+      >
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>
+        </svg>
+        <span class="text-[11px] leading-none">Soins du jour</span>
+      </button>
+
+      <button
+        type="button"
+        id="nav-btn-rdv"
+        onclick="switchTab('rdv')"
+        class="relative py-2 px-1 rounded-2xl flex flex-col items-center justify-center gap-1 transition text-slate-500 hover:bg-slate-100 font-semibold"
+      >
+        <span id="nav-rdv-badge" class="hidden absolute top-1 right-3 sm:right-6 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center">
+          0
+        </span>
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+        </svg>
+        <span class="text-[11px] leading-none">Rendez-vous</span>
+      </button>
+
+      <button
+        type="button"
+        id="nav-btn-planning"
+        onclick="switchTab('planning')"
+        class="py-2 px-1 rounded-2xl flex flex-col items-center justify-center gap-1 transition text-slate-500 hover:bg-slate-100 font-semibold"
+      >
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+        </svg>
+        <span class="text-[11px] leading-none">Planning</span>
+      </button>
+
+      <button
+        type="button"
+        id="nav-btn-flacons"
+        onclick="switchTab('flacons')"
+        class="relative py-2 px-1 rounded-2xl flex flex-col items-center justify-center gap-1 transition text-slate-500 hover:bg-slate-100 font-semibold"
+      >
+        <span id="nav-flacons-badge" class="hidden absolute top-1 right-3 sm:right-6 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-black flex items-center justify-center">
+          !
+        </span>
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>
+        </svg>
+        <span class="text-[11px] leading-none">Flacons & Journal</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ========================================================================
+       CONTENEUR MODALES & NOTIFICATION TOAST
+  ======================================================================== -->
+  <div id="modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div id="modal-box" class="bg-white w-full max-w-lg rounded-3xl p-5 shadow-2xl space-y-4 my-auto max-h-[90vh] overflow-y-auto">
+      <!-- Contenu de modale injecté dynamiquement -->
+    </div>
+  </div>
+
+  <div id="toast-banner" class="hidden fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-xs sm:text-sm font-bold">
+    <span>✨</span>
+    <span id="toast-text" class="flex-1"></span>
+  </div>
+
+  <!-- ========================================================================
+       LOGIQUE JAVASCRIPT COMPLÈTE (100% AUTONOME, ROBUSTE & SYNCHRONISABLE)
+  ======================================================================== -->
+  <script>
+    // ------------------------------------------------------------------------
+    // 1. CONSTANTES MÉDICALES & PLANNING INITIAL (D'APRÈS LES FICHES MANUSCRITES)
+    // ------------------------------------------------------------------------
+    const STORAGE_KEY = 'suivi_soins_papa_html_v1';
+    const DIALYSIS_DAYS = [2, 4, 6]; // 2 = Mardi, 4 = Jeudi, 6 = Samedi
+
+    const DEFAULT_CAREGIVERS = [
+      { id: 'zak', name: 'Zak', color: '#4f46e5' },
+      { id: 'faiza', name: 'Faiza', color: '#e11d48' },
+      { id: 'ouadi', name: 'Ouadi', color: '#0284c7' },
+      { id: 'yassine', name: 'Yassine', color: '#059669' },
+      { id: 'ferouz', name: 'Ferouz', color: '#9333ea' },
+      { id: 'faycal', name: 'Fayçal', color: '#d97706' },
+      { id: 'sabah', name: 'Sabah', color: '#0d9488' },
+      { id: 'youssef', name: 'Youssef', color: '#2563eb' },
+      { id: 'sanya', name: 'Sanya', color: '#db2777' },
+      { id: 'kamla', name: 'Kamla', color: '#7c3aed' },
+      { id: 'yasmine', name: 'Yasmine', color: '#0891b2' },
+    ];
+
+    const SHIFT_SLOTS = [
+      { id: 'matin', label: 'Matin', short: 'Matin' },
+      { id: 'midi', label: 'Midi', short: 'Midi' },
+      { id: 'aprem', label: 'Après-midi', short: 'AM' },
+      { id: 'soir', label: 'Soir', short: 'Soir' },
+      { id: 'nuit', label: 'Nuit (Option)', short: 'Nuit' },
+    ];
+
+    const DEFAULT_WEEKLY_TEMPLATE = {
+      1: {
+        matin: { assignee: 'sanya', note: '' },
+        midi: { assignee: 'sanya', note: '' },
+        aprem: { assignee: 'kamla', note: '' },
+        soir: { assignee: 'youssef', note: '' },
+        nuit: { assignee: '', note: '' },
+      },
+      2: {
+        matin: { assignee: 'sabah', note: 'RDV ophtalmo' },
+        midi: { assignee: 'sabah', note: '' },
+        aprem: { assignee: 'DIALYSE', note: '' },
+        soir: { assignee: 'ouadi', note: '' },
+        nuit: { assignee: '', note: '' },
+      },
+      3: {
+        matin: { assignee: 'kamla', note: '' },
+        midi: { assignee: 'kamla', note: '' },
+        aprem: { assignee: 'ferouz', note: '' },
+        soir: { assignee: 'faycal', note: '' },
+        nuit: { assignee: '', note: '' },
+      },
+      4: {
+        matin: { assignee: 'faiza', note: '' },
+        midi: { assignee: 'faiza', note: '' },
+        aprem: { assignee: 'DIALYSE', note: '' },
+        soir: { assignee: 'youssef', note: '' },
+        nuit: { assignee: '', note: '' },
+      },
+      5: {
+        matin: { assignee: 'sanya', note: 'Hadj RDV' },
+        midi: { assignee: 'sanya', note: '' },
+        aprem: { assignee: 'sabah', note: '' },
+        soir: { assignee: 'zak', note: '' },
+        nuit: { assignee: '', note: '' },
+      },
+      6: {
+        matin: { assignee: 'zak', note: '' },
+        midi: { assignee: 'zak', note: '' },
+        aprem: { assignee: 'DIALYSE', note: '' },
+        soir: { assignee: 'zak', note: '' },
+        nuit: { assignee: '', note: '' },
+      },
+      0: {
+        matin: { assignee: 'zak', note: '' },
+        midi: { assignee: 'zak', note: '' },
+        aprem: { assignee: 'zak', note: '' },
+        soir: { assignee: 'faycal', note: '' },
+        nuit: { assignee: '', note: '' },
+      },
+    };
+
+    const COUMADINE_DOSES = ['0', '1/2', '1', '1,5', '2'];
+
+    const EYE_BOTTLES = [
+      {
+        id: 'thealose',
+        name: 'Théalose',
+        schedule: 'Matin • Midi • Soir (1 goutte dans les 2 yeux)',
+        note: 'Jusqu’au mois de mai',
+      },
+      {
+        id: 'cosopt',
+        name: 'Cosopt Collyre',
+        schedule: 'Matin • Soir (1 goutte dans les 2 yeux)',
+        note: 'Pendant 1 an (→ 11/27)',
+      },
+      {
+        id: 'alphagan',
+        name: 'Alphagan',
+        schedule: 'Matin • Soir (1 goutte dans les 2 yeux)',
+        note: 'Pendant 1 an (→ 11/27)',
+      },
+    ];
+
+    const REMINDER_STEPS = [
+      { key: 'j7', offset: 7, label: '1 semaine avant (J-7)', short: 'J-7' },
+      { key: 'j2', offset: 2, label: '2 jours avant (J-2)', short: 'J-2' },
+      { key: 'j1', offset: 1, label: 'La veille (J-1)', short: 'J-1' },
+      { key: 'j0', offset: 0, label: 'Le jour même (Jour J)', short: 'Jour J' },
+    ];
+
+    const RDV_SUGGESTIONS = [
+      'Dialyse',
+      'Ophtalmo',
+      'Néphrologue',
+      'Cardiologue',
+      'Prise de sang / INR',
+      'Médecin traitant',
+    ];
+
+    // ------------------------------------------------------------------------
+    // 2. OUTILS DE DATES, CALCULS & SON
+    // ------------------------------------------------------------------------
+    function toDateKey(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function parseDateKey(key) {
+      const [y, m, d] = key.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function addDays(dateKey, delta) {
+      const dt = parseDateKey(dateKey);
+      dt.setDate(dt.getDate() + delta);
+      return toDateKey(dt);
+    }
+
+    function getMondayOfWeek(dateKey) {
+      const dt = parseDateKey(dateKey);
+      const day = dt.getDay();
+      const diff = day === 0 ? -6 : 1 - day;
+      dt.setDate(dt.getDate() + diff);
+      return toDateKey(dt);
+    }
+
+    function getNextWeekdayDate(fromKey, targetDow) {
+      const dt = parseDateKey(fromKey);
+      const currentDow = dt.getDay();
+      let diff = targetDow - currentDow;
+      if (diff <= 0) diff += 7;
+      return addDays(fromKey, diff);
+    }
+
+    function formatFrenchDate(dateKey) {
+      const dt = parseDateKey(dateKey);
+      return dt.toLocaleDateString('fr-FR', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+      });
+    }
+
+    function isDialysisDate(dateKey) {
+      return DIALYSIS_DAYS.includes(parseDateKey(dateKey).getDay());
+    }
+
+    function daysBetween(startKey, endKey) {
+      if (!startKey || !endKey) return 0;
+      const a = parseDateKey(startKey);
+      const b = parseDateKey(endKey);
+      return Math.floor((b - a) / (1000 * 60 * 60 * 24));
+    }
+
+    function formatNowTime() {
+      return new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function suggestNovorapid(glyStr) {
+      const val = parseFloat(String(glyStr).replace(',', '.'));
+      if (isNaN(val) || val <= 0) return '';
+      if (val < 2.0) return '0';
+      if (val >= 2.0 && val <= 2.5) return '4';
+      if (val > 2.5 && val <= 3.0) return '6';
+      return '8';
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function playGentleBeep() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        [523.25, 659.25, 783.99].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.16);
+          gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + idx * 0.16 + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + idx * 0.16 + 0.55);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + idx * 0.16);
+          osc.stop(ctx.currentTime + idx * 0.16 + 0.6);
+        });
+      } catch (e) {}
+    }
+
+    // ------------------------------------------------------------------------
+    // 3. ÉTAT GLOBAL DE L'APPLICATION & PERSISTANCE (LOCALSTORAGE + CLOUD)
+    // ------------------------------------------------------------------------
+    const TODAY_KEY = toDateKey(new Date());
+
+    function createInitialState() {
+      const nextTue = getNextWeekdayDate(TODAY_KEY, 2); // Mardi prochain
+      const nextFri = getNextWeekdayDate(TODAY_KEY, 5); // Vendredi prochain
+      return {
+        caregivers: DEFAULT_CAREGIVERS,
+        activeCaregiverId: 'zak',
+        selectedDate: TODAY_KEY,
+        activeTab: 'soins',
+        showNightShift: false,
+        showDialysisPreview: false,
+        currentCoumadineDose: '',
+        dayRecords: {},
+        weeklyTemplate: DEFAULT_WEEKLY_TEMPLATE,
+        bottleDates: {
+          thealose: TODAY_KEY,
+          cosopt: TODAY_KEY,
+          alphagan: TODAY_KEY,
+        },
+        appointments: [
+          {
+            id: 'rdv_ophtalmo_init',
+            title: 'RDV Ophtalmo',
+            date: nextTue,
+            time: '09:30',
+            location: 'Cabinet Ophtalmologie',
+            companionId: 'sabah',
+            notes: 'Apporter les flacons (Théalose, Cosopt, Alphagan) et dernière ordonnance.',
+            reminders: { j7: true, j2: true, j1: true, j0: true },
+            acknowledged: {},
+            completed: false,
+          },
+          {
+            id: 'rdv_hadj_init',
+            title: 'Hadj RDV',
+            date: nextFri,
+            time: '10:00',
+            location: 'Consultation médicale',
+            companionId: 'sanya',
+            notes: 'Apporter le carnet de suivi Coumadine et la carte vitale.',
+            reminders: { j7: true, j2: true, j1: true, j0: true },
+            acknowledged: {},
+            completed: false,
+          },
+        ],
+        journalNotes: [],
+        firebaseConfigStr: '',
+        familyRoomCode: 'famille-papa-soins',
+      };
+    }
+
+    function loadState() {
+      const base = createInitialState();
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return base;
+        const parsed = JSON.parse(raw);
+        return {
+          ...base,
+          ...parsed,
+          selectedDate: TODAY_KEY,
+          activeTab: parsed.activeTab || 'soins',
+        };
+      } catch (e) {
+        return base;
+      }
+    }
+
+    let appState = loadState();
+    let firestoreDb = null;
+    let isCloudConnected = false;
+    let ignoreNextSnapshot = false;
+
+    function saveState(syncToCloud = true) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {}
+
+      if (syncToCloud && isCloudConnected && firestoreDb) {
+        ignoreNextSnapshot = true;
+        const payload = {
+          caregivers: appState.caregivers,
+          currentCoumadineDose: appState.currentCoumadineDose,
+          dayRecords: appState.dayRecords,
+          weeklyTemplate: appState.weeklyTemplate,
+          bottleDates: appState.bottleDates,
+          appointments: appState.appointments,
+          journalNotes: appState.journalNotes,
+          updatedAt: Date.now(),
+        };
+        firestoreDb
+          .collection('suivi_soins_papa')
+          .doc(appState.familyRoomCode || 'famille-papa-soins')
+          .set(payload, { merge: true })
+          .catch((err) => console.warn('Erreur synchro cloud:', err));
+      }
+    }
+
+    function initFirebaseSync() {
+      if (!appState.firebaseConfigStr || !window.firebase) return;
+      try {
+        const cfg = JSON.parse(appState.firebaseConfigStr);
+        if (!cfg || !cfg.apiKey) return;
+        const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(cfg);
+        firestoreDb = firebase.firestore(app);
+        const docRef = firestoreDb
+          .collection('suivi_soins_papa')
+          .doc(appState.familyRoomCode || 'famille-papa-soins');
+
+        docRef.onSnapshot(
+          (snap) => {
+            isCloudConnected = true;
+            updateSyncBadge(true);
+            if (ignoreNextSnapshot) {
+              ignoreNextSnapshot = false;
+              return;
+            }
+            if (snap.exists) {
+              const remote = snap.data();
+              if (remote.caregivers) appState.caregivers = remote.caregivers;
+              if (typeof remote.currentCoumadineDose === 'string') {
+                appState.currentCoumadineDose = remote.currentCoumadineDose;
+              }
+              if (remote.dayRecords) appState.dayRecords = remote.dayRecords;
+              if (remote.weeklyTemplate) appState.weeklyTemplate = remote.weeklyTemplate;
+              if (remote.bottleDates) appState.bottleDates = remote.bottleDates;
+              if (remote.appointments) appState.appointments = remote.appointments;
+              if (remote.journalNotes) appState.journalNotes = remote.journalNotes;
+              saveState(false);
+              renderApp();
+            }
+          },
+          (err) => {
+            console.warn('Firestore indisponible:', err);
+            isCloudConnected = false;
+            updateSyncBadge(false);
+          }
+        );
+      } catch (e) {
+        isCloudConnected = false;
+        updateSyncBadge(false);
+      }
+    }
+
+    function updateSyncBadge(connected) {
+      const el = document.getElementById('sync-status-badge');
+      if (!el) return;
+      if (connected) {
+        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span class="text-emerald-700 font-bold">Cloud synchronisé en direct</span>`;
+      } else {
+        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-sky-500"></span><span>Sauvegarde locale active</span>`;
+      }
+    }
+
+    // ------------------------------------------------------------------------
+    // 4. HELPERS MÉTIER & ACTIONS UTILISATEUR
+    // ------------------------------------------------------------------------
+    function getActiveCaregiver() {
+      return (
+        appState.caregivers.find((c) => c.id === appState.activeCaregiverId) ||
+        appState.caregivers[0]
+      );
+    }
+
+    function getDayRecord(dateKey) {
+      if (!appState.dayRecords[dateKey]) {
+        appState.dayRecords[dateKey] = {
+          tasks: {},
+          glycemia: {},
+          coumadineDose: '',
+          shifts: {},
+        };
+      }
+      return appState.dayRecords[dateKey];
+    }
+
+    function getEffectiveCoumadineDose(dateKey) {
+      const rec = getDayRecord(dateKey);
+      if (rec.coumadineDose) return rec.coumadineDose;
+      if (!isDialysisDate(dateKey) && appState.currentCoumadineDose) {
+        return appState.currentCoumadineDose;
+      }
+      return '';
+    }
+
+    function resolveDayShifts(dateKey) {
+      const dow = parseDateKey(dateKey).getDay();
+      const baseDay = appState.weeklyTemplate[dow] || {};
+      const savedShifts = getDayRecord(dateKey).shifts || {};
+      const result = {};
+      SHIFT_SLOTS.forEach((slot) => {
+        const b = baseDay[slot.id] || { assignee: '', note: '' };
+        const s = savedShifts[slot.id] || {};
+        result[slot.id] = {
+          assignee: s.assignee !== undefined ? s.assignee : b.assignee || '',
+          note: s.note !== undefined ? s.note : b.note || '',
+        };
+      });
+      return result;
+    }
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const banner = document.getElementById('toast-banner');
+      const textEl = document.getElementById('toast-text');
+      if (!banner || !textEl) return;
+      textEl.textContent = msg;
+      banner.classList.remove('hidden');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => banner.classList.add('hidden'), 3600);
+    }
+
+    function setActiveCaregiver(id) {
+      appState.activeCaregiverId = id;
+      saveState(false);
+      renderCaregiverBar();
+      renderApp();
+    }
+
+    function switchTab(tabId) {
+      appState.activeTab = tabId;
+      saveState(false);
+      renderApp();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function changeSelectedDate(delta) {
+      appState.selectedDate = addDays(appState.selectedDate, delta);
+      renderApp();
+    }
+
+    function goToToday() {
+      appState.selectedDate = TODAY_KEY;
+      renderApp();
+    }
+
+    function toggleTask(taskId, requireCoumadine = false) {
+      const dateKey = appState.selectedDate;
+      const rec = getDayRecord(dateKey);
+      const existing = rec.tasks[taskId];
+
+      if (requireCoumadine && !existing?.done) {
+        const dose = getEffectiveCoumadineDose(dateKey);
+        if (!dose) {
+          showToast('⚠️ Sélectionnez d’abord le dosage de Coumadine (0, 1/2, 1, 1,5 ou 2 cp) !');
+          return;
+        }
+        // Sur un soir de dialyse, on exige que le dosage du jour ait été explicitement confirmé
+        if (isDialysisDate(dateKey) && !rec.coumadineDose) {
+          showToast('⚠️ Soir de dialyse : confirmez le dosage du cahier de suivi avant de cocher !');
+          return;
+        }
+      }
+
+      const cg = getActiveCaregiver();
+      if (existing?.done) {
+        delete rec.tasks[taskId];
+      } else {
+        rec.tasks[taskId] = {
+          done: true,
+          by: cg.name,
+          at: formatNowTime(),
+        };
+      }
+      saveState(true);
+      renderApp();
+    }
+
+    function selectCoumadineDose(dose) {
+      const dateKey = appState.selectedDate;
+      const rec = getDayRecord(dateKey);
+      rec.coumadineDose = dose;
+      appState.currentCoumadineDose = dose;
+      saveState(true);
+      showToast(`💊 Dosage Coumadine enregistré : ${dose} comprimé(s) rose.`);
+      renderApp();
+    }
+
+    function updateGlycemia(period, field, val) {
+      const dateKey = appState.selectedDate;
+      const rec = getDayRecord(dateKey);
+      if (!rec.glycemia[period]) rec.glycemia[period] = {};
+      rec.glycemia[period][field] = val;
+
+      if (field === 'value' && !rec.glycemia[period].manualUnits) {
+        rec.glycemia[period].units = suggestNovorapid(val);
+      }
+      if (field === 'units') {
+        rec.glycemia[period].manualUnits = true;
+      }
+      saveState(true);
+      renderApp();
+    }
+
+    // ------------------------------------------------------------------------
+    // 5. MINUTEUR 5 MINUTES POUR LES COLLYRES
+    // ------------------------------------------------------------------------
+    let eyeTimerInterval = null;
+    let eyeTimerSeconds = 300;
+    let eyeTimerLabel = 'Collyre';
+
+    function updateTimerUI() {
+      const bar = document.getElementById('floating-timer-bar');
+      const labelEl = document.getElementById('timer-label-text');
+      const timeEl = document.getElementById('timer-countdown-text');
+      if (!bar || !labelEl || !timeEl) return;
+
+      const mins = String(Math.floor(eyeTimerSeconds / 60)).padStart(2, '0');
+      const secs = String(eyeTimerSeconds % 60).padStart(2, '0');
+      labelEl.textContent = `Pause 5 min après : ${eyeTimerLabel}`;
+      timeEl.textContent = `${mins}:${secs}`;
+    }
+
+    function startEyeTimer(label = 'Collyre') {
+      eyeTimerLabel = label;
+      eyeTimerSeconds = 300;
+      const bar = document.getElementById('floating-timer-bar');
+      if (bar) bar.classList.remove('hidden');
+      updateTimerUI();
+      clearInterval(eyeTimerInterval);
+      showToast(`⏱️ Minuteur de 5 minutes lancé après ${label}.`);
+
+      eyeTimerInterval = setInterval(() => {
+        eyeTimerSeconds -= 1;
+        if (eyeTimerSeconds <= 0) {
+          clearInterval(eyeTimerInterval);
+          eyeTimerSeconds = 0;
+          updateTimerUI();
+          playGentleBeep();
+          showToast('🔔 Les 5 minutes sont écoulées ! Vous pouvez mettre le collyre suivant.');
+          return;
+        }
+        updateTimerUI();
+      }, 1000);
+    }
+
+    function resetEyeTimer() {
+      startEyeTimer(eyeTimerLabel);
+    }
+
+    function stopEyeTimer() {
+      clearInterval(eyeTimerInterval);
+      const bar = document.getElementById('floating-timer-bar');
+      if (bar) bar.classList.add('hidden');
+    }
+
+    // ------------------------------------------------------------------------
+    // 6. RAPPELS RENDEZ-VOUS, WHATSAPP & EXPORT .ICS
+    // ------------------------------------------------------------------------
+    function getActiveRdvReminders() {
+      const list = [];
+      appState.appointments.forEach((rdv) => {
+        if (rdv.completed) return;
+        const diff = daysBetween(TODAY_KEY, rdv.date);
+        if (diff < 0) return;
+        const step = REMINDER_STEPS.find((s) => s.offset === diff);
+        if (!step) return;
+        if (!rdv.reminders || !rdv.reminders[step.key]) return;
+        const ack = rdv.acknowledged?.[step.key] || null;
+        list.push({ rdv, step, diff, ack });
+      });
+      return list.sort((a, b) => a.diff - b.diff);
+    }
+
+    function acknowledgeRdvReminder(rdvId, stepKey) {
+      const cg = getActiveCaregiver();
+      const rdv = appState.appointments.find((r) => r.id === rdvId);
+      if (!rdv) return;
+      if (!rdv.acknowledged) rdv.acknowledged = {};
+      rdv.acknowledged[stepKey] = {
+        by: cg.name,
+        at: formatNowTime(),
+      };
+      saveState(true);
+      showToast(`✅ Rappel acquitté par ${cg.name}.`);
+      renderApp();
+    }
+
+    function shareDailyWhatsApp() {
+      const dKey = appState.selectedDate;
+      const rec = getDayRecord(dKey);
+      const t = rec.tasks || {};
+      const g = rec.glycemia || {};
+      const dose = getEffectiveCoumadineDose(dKey);
+      const fmt = (obj) => (obj?.done ? `✅ (${obj.by} à ${obj.at})` : '⏳ À faire');
+
+      const lines = [
+        `📋 *SUIVI SOINS PAPA — ${formatFrenchDate(dKey).toUpperCase()}*`,
+        '',
+      ];
+      if (isDialysisDate(dKey)) {
+        lines.push(`🏥 *JOUR DE DIALYSE*`);
+        lines.push(`• 2 patchs lidocaïne : ${fmt(t.dialysis_patch)}`);
+        lines.push(`• Carnet suivi donné : ${fmt(t.dialysis_booklet)}`);
+        lines.push('');
+      }
+      lines.push(`💊 *MÉDICAMENTS & COUMADINE*`);
+      lines.push(`• Médicaments matin : ${fmt(t.meds_matin)}`);
+      lines.push(`• Médicaments soir + Coumadine (${dose ? dose + ' cp' : 'à vérifier'}) : ${fmt(t.meds_soir)}`);
+      lines.push('');
+      lines.push(`🩸 *GLYCÉMIE & INSULINE*`);
+      lines.push(`• Matin (Stylo bleu) : ${fmt(t.gly_matin)} ${g.matin?.value ? `[${g.matin.value} g/L → ${g.matin.units || 0} UI]` : ''}`);
+      lines.push(`• Midi (Stylo bleu) : ${fmt(t.gly_midi)} ${g.midi?.value ? `[${g.midi.value} g/L → ${g.midi.units || 0} UI]` : ''}`);
+      lines.push(`• Soir (Stylo bleu) : ${fmt(t.gly_soir)} ${g.soir?.value ? `[${g.soir.value} g/L → ${g.soir.units || 0} UI]` : ''}`);
+      lines.push(`• Soir Abasaglar 35 UI (Stylo gris) : ${fmt(t.gly_soir_abasaglar)}`);
+      lines.push('');
+      lines.push(`👁️ *COLLYRES*`);
+      lines.push(`• Matin (Théalose/Cosopt/Alphagan) : ${t.drops_thealose_matin?.done && t.drops_cosopt_matin?.done && t.drops_alphagan_matin?.done ? '✅ Faits' : '⏳ En cours'}`);
+      lines.push(`• Midi (Théalose) : ${fmt(t.drops_thealose_midi)}`);
+      lines.push(`• Soir (Théalose/Cosopt/Alphagan) : ${t.drops_thealose_soir?.done && t.drops_cosopt_soir?.done && t.drops_alphagan_soir?.done ? '✅ Faits' : '⏳ En cours'}`);
+
+      const text = lines.join('\n');
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    }
+
+    function shareRdvWhatsApp(rdvId, badge = '') {
+      const rdv = appState.appointments.find((r) => r.id === rdvId);
+      if (!rdv) return;
+      const comp = appState.caregivers.find((c) => c.id === rdv.companionId);
+      const lines = [
+        `📅 *RAPPEL RENDEZ-VOUS PAPA* ${badge ? `(${badge})` : ''}`,
+        `🩺 *Motif :* ${rdv.title}`,
+        `🗓️ *Date :* ${formatFrenchDate(rdv.date)}${rdv.time ? ` à ${rdv.time}` : ''}`,
+      ];
+      if (rdv.location) lines.push(`📍 *Lieu :* ${rdv.location}`);
+      lines.push(`👤 *Accompagnateur :* ${comp ? comp.name : 'À définir'}`);
+      if (rdv.notes) lines.push(`📝 *Consignes :* ${rdv.notes}`);
+      window.open(`https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noopener,noreferrer');
+    }
+
+    function downloadRdvICS(rdvId) {
+      const rdv = appState.appointments.find((r) => r.id === rdvId);
+      if (!rdv) return;
+      const [y, m, d] = rdv.date.split('-');
+      const [hh, mm] = (rdv.time || '09:00').split(':');
+      const start = `${y}${m}${d}T${hh.padStart(2, '0')}${mm.padStart(2, '0')}00`;
+      const endH = String(Math.min(23, Number(hh) + 1)).padStart(2, '0');
+      const end = `${y}${m}${d}T${endH}${mm.padStart(2, '0')}00`;
+
+      const ics = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//Suivi Soins Papa//FR',
+        'BEGIN:VEVENT',
+        `UID:${rdv.id}@suivipapa`,
+        `DTSTAMP:${start}`,
+        `DTSTART:${start}`,
+        `DTEND:${end}`,
+        `SUMMARY:RDV Papa - ${rdv.title}`,
+        rdv.location ? `LOCATION:${rdv.location}` : '',
+        rdv.notes ? `DESCRIPTION:${rdv.notes}` : '',
+        'END:VEVENT',
+        'END:VCALENDAR',
+      ].filter(Boolean).join('\r\n');
+
+      const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `RDV_Papa_${rdv.date}.ics`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('📆 Fichier agenda (.ics) téléchargé !');
+    }
+
+    // ------------------------------------------------------------------------
+    // 7. MODALES (MODE D'EMPLOI STYLO, RDV, AIDANTS, NOTES PLANNING, CLOUD)
+    // ------------------------------------------------------------------------
+    function openModal(html) {
+      const backdrop = document.getElementById('modal-backdrop');
+      const box = document.getElementById('modal-box');
+      if (!backdrop || !box) return;
+      box.innerHTML = html;
+      backdrop.classList.remove('hidden');
+    }
+
+    function closeModal() {
+      const backdrop = document.getElementById('modal-backdrop');
+      if (backdrop) backdrop.classList.add('hidden');
+    }
+
+    function openPenGuideModal() {
+      openModal(`
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 class="text-lg font-black text-slate-900">📖 Mode d'emploi Stylo Insuline</h3>
+          <button type="button" onclick="closeModal()" class="p-2 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button>
+        </div>
+        <div class="space-y-3 text-xs sm:text-sm text-slate-700">
+          <div class="p-3 rounded-2xl bg-sky-50 border border-sky-200">
+            <div class="font-extrabold text-sky-950 mb-1.5">🔵 Schéma Novorapid (Stylo bleu — Matin, Midi, Soir) :</div>
+            <div class="grid grid-cols-2 gap-1.5 text-xs">
+              <div class="p-2 rounded-xl bg-white border border-sky-200">Glycémie &lt; 2 g/L → <strong>0 UI</strong></div>
+              <div class="p-2 rounded-xl bg-white border border-sky-200">2 à 2,5 g/L → <strong>4 UI</strong></div>
+              <div class="p-2 rounded-xl bg-white border border-sky-200">2,5 à 3 g/L → <strong>6 UI</strong></div>
+              <div class="p-2 rounded-xl bg-white border border-sky-200">&gt; 3 g/L → <strong>8 UI</strong></div>
+            </div>
+          </div>
+          <div class="p-3 rounded-2xl bg-slate-100 border border-slate-300 font-bold text-slate-900">
+            ⚪ Stylo Gris (Abasaglar) — Soir seulement : <span class="text-indigo-700">35 UI</span>
+          </div>
+          <ol class="list-decimal list-inside space-y-2 font-medium leading-relaxed">
+            <li><strong>Visser l'aiguille</strong> neuve sur le stylo.</li>
+            <li>Sélectionner <strong>2 UI</strong> sur la molette, tenir le stylo aiguille vers le haut et appuyer à fond pour <strong>chasser l'air</strong>.</li>
+            <li>Tourner la molette jusqu'au nombre prescrit (ex : 4 UI, 8 UI ou 35 UI).</li>
+            <li>Choisir le site d'injection (ex : <strong>bras</strong>), faire un <strong>pli cutané</strong> et injecter à <strong>90°</strong>.</li>
+            <li>Appuyer à fond sur le bouton jusqu'à <strong>0</strong> et <strong>compter jusqu'à 10</strong> avant de retirer l'aiguille.</li>
+          </ol>
+        </div>
+        <button type="button" onclick="closeModal()" class="w-full py-3 rounded-2xl bg-slate-900 text-white font-extrabold text-sm">
+          J'ai compris
+        </button>
+      `);
+    }
+
+    function openCaregiverModal() {
+      const listHtml = appState.caregivers
+        .map(
+          (c) => `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="flex items-center gap-2.5">
+              <span class="w-3.5 h-3.5 rounded-full" style="background:${c.color}"></span>
+              <span class="font-bold text-sm text-slate-900">${escapeHtml(c.name)}</span>
+            </div>
+            ${
+              appState.caregivers.length > 1
+                ? `<button type="button" onclick="removeCaregiver('${c.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-xs font-bold">Retirer</button>`
+                : ''
+            }
+          </div>`
+        )
+        .join('');
+
+      openModal(`
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 class="text-lg font-black text-slate-900">👨‍👩‍👧‍👦 Fratrie & Aidants (${appState.caregivers.length})</h3>
+          <button type="button" onclick="closeModal()" class="p-2 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button>
+        </div>
+        <form onsubmit="handleAddCaregiver(event)" class="flex gap-2">
+          <input id="new-caregiver-input" type="text" required placeholder="Nouveau prénom..." class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button type="submit" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white font-extrabold text-sm">Ajouter</button>
+        </form>
+        <div class="space-y-2 max-h-60 overflow-y-auto">${listHtml}</div>
+        <button type="button" onclick="closeModal()" class="w-full py-3 rounded-2xl bg-slate-900 text-white font-extrabold text-sm">Fermer</button>
+      `);
+    }
+
+    function handleAddCaregiver(e) {
+      e.preventDefault();
+      const input = document.getElementById('new-caregiver-input');
+      const name = (input?.value || '').trim();
+      if (!name) return;
+      const colors = ['#4f46e5', '#e11d48', '#0284c7', '#059669', '#9333ea', '#d97706', '#0d9488'];
+      const newCg = {
+        id: 'cg_' + Date.now(),
+        name,
+        color: colors[appState.caregivers.length % colors.length],
+      };
+      appState.caregivers.push(newCg);
+      appState.activeCaregiverId = newCg.id;
+      saveState(true);
+      renderCaregiverBar();
+      openCaregiverModal();
+      renderApp();
+      showToast(`✅ ${name} ajouté(e) à l'équipe !`);
+    }
+
+    function removeCaregiver(id) {
+      if (appState.caregivers.length <= 1) return;
+      appState.caregivers = appState.caregivers.filter((c) => c.id !== id);
+      if (appState.activeCaregiverId === id) {
+        appState.activeCaregiverId = appState.caregivers[0].id;
+      }
+      saveState(true);
+      renderCaregiverBar();
+      openCaregiverModal();
+      renderApp();
+    }
+
+    function openRdvModal(rdvId = null) {
+      const existing = rdvId ? appState.appointments.find((r) => r.id === rdvId) : null;
+      const rdv = existing || {
+        id: '',
+        title: '',
+        date: appState.selectedDate,
+        time: '10:00',
+        location: '',
+        companionId: appState.activeCaregiverId,
+        notes: '',
+        reminders: { j7: true, j2: true, j1: true, j0: true },
+      };
+
+      const suggHtml = RDV_SUGGESTIONS.map(
+        (s) =>
+          `<button type="button" onclick="document.getElementById('rdv-title').value='${escapeHtml(s)}'" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] font-bold">+ ${escapeHtml(s)}</button>`
+      ).join('');
+
+      const compOptions = appState.caregivers
+        .map(
+          (c) =>
+            `<option value="${c.id}" ${rdv.companionId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`
+        )
+        .join('');
+
+      const remChecks = REMINDER_STEPS.map(
+        (st) => `
+        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-white border border-amber-300 text-xs font-bold cursor-pointer">
+          <input type="checkbox" id="rem-${st.key}" ${rdv.reminders?.[st.key] ? 'checked' : ''} class="w-4 h-4 accent-indigo-600" />
+          <span>${st.label}</span>
+        </label>`
+      ).join('');
+
+      openModal(`
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 class="text-lg font-black text-slate-900">${existing ? 'Modifier le rendez-vous' : '📅 Nouveau rendez-vous'}</h3>
+          <button type="button" onclick="closeModal()" class="p-2 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button>
+        </div>
+        <form onsubmit="saveRdvForm(event, '${rdv.id}')" class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-extrabold uppercase text-slate-600 mb-1">Motif du rendez-vous *</label>
+            <input id="rdv-title" type="text" required value="${escapeHtml(rdv.title)}" placeholder="Ex: Ophtalmo, Néphrologue, Prise de sang..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold" />
+            <div class="flex flex-wrap gap-1.5 mt-1.5">${suggHtml}</div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-extrabold uppercase text-slate-600 mb-1">Date *</label>
+              <input id="rdv-date" type="date" required value="${rdv.date}" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-extrabold uppercase text-slate-600 mb-1">Heure</label>
+              <input id="rdv-time" type="time" value="${rdv.time || ''}" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-extrabold uppercase text-slate-600 mb-1">Lieu / Hôpital</label>
+              <input id="rdv-location" type="text" value="${escapeHtml(rdv.location || '')}" placeholder="Ex: Centre dialyse, Labo..." class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold" />
+            </div>
+            <div>
+              <label class="block text-xs font-extrabold uppercase text-slate-600 mb-1">Accompagnateur</label>
+              <select id="rdv-companion" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold bg-white">
+                <option value="">— À définir —</option>
+                ${compOptions}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-extrabold uppercase text-slate-600 mb-1">Consignes (à jeun, carnet Coumadine...)</label>
+            <input id="rdv-notes" type="text" value="${escapeHtml(rdv.notes || '')}" placeholder="Ex: Apporter le carnet Coumadine et ordonnances" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </div>
+
+          <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200 space-y-2">
+            <div class="text-xs font-extrabold uppercase text-amber-950">🔔 Rappels automatiques à la famille :</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${remChecks}</div>
+          </div>
+
+          <div class="flex gap-2 pt-1">
+            <button type="button" onclick="closeModal()" class="px-4 py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold text-sm">Annuler</button>
+            <button type="submit" class="flex-1 py-3 rounded-2xl bg-indigo-600 text-white font-extrabold text-sm">Enregistrer</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveRdvForm(e, existingId) {
+      e.preventDefault();
+      const title = document.getElementById('rdv-title').value.trim();
+      const date = document.getElementById('rdv-date').value;
+      const time = document.getElementById('rdv-time').value;
+      const location = document.getElementById('rdv-location').value.trim();
+      const companionId = document.getElementById('rdv-companion').value;
+      const notes = document.getElementById('rdv-notes').value.trim();
+      const reminders = {
+        j7: document.getElementById('rem-j7').checked,
+        j2: document.getElementById('rem-j2').checked,
+        j1: document.getElementById('rem-j1').checked,
+        j0: document.getElementById('rem-j0').checked,
+      };
+
+      if (!title || !date) return;
+
+      if (existingId) {
+        const idx = appState.appointments.findIndex((r) => r.id === existingId);
+        if (idx !== -1) {
+          appState.appointments[idx] = {
+            ...appState.appointments[idx],
+            title,
+            date,
+            time,
+            location,
+            companionId,
+            notes,
+            reminders,
+          };
+        }
+      } else {
+        appState.appointments.push({
+          id: 'rdv_' + Date.now(),
+          title,
+          date,
+          time,
+          location,
+          companionId,
+          notes,
+          reminders,
+          acknowledged: {},
+          completed: false,
+        });
+      }
+
+      saveState(true);
+      closeModal();
+      renderApp();
+      showToast('📅 Rendez-vous enregistré avec rappels activés !');
+    }
+
+    function toggleRdvDone(rdvId) {
+      const rdv = appState.appointments.find((r) => r.id === rdvId);
+      if (rdv) {
+        rdv.completed = !rdv.completed;
+        saveState(true);
+        renderApp();
+      }
+    }
+
+    function deleteRdv(rdvId) {
+      appState.appointments = appState.appointments.filter((r) => r.id !== rdvId);
+      saveState(true);
+      renderApp();
+      showToast('🗑️ Rendez-vous supprimé.');
+    }
+
+    function updateShiftAssignee(dateKey, slotId, assignee) {
+      const rec = getDayRecord(dateKey);
+      const current = resolveDayShifts(dateKey)[slotId];
+      rec.shifts[slotId] = { assignee, note: current.note };
+      saveState(true);
+      renderApp();
+    }
+
+    function openShiftNoteModal(dateKey, slotId) {
+      const current = resolveDayShifts(dateKey)[slotId];
+      openModal(`
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 class="text-base font-black text-slate-900">📌 Note / RDV sur le créneau</h3>
+          <button type="button" onclick="closeModal()" class="p-2 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button>
+        </div>
+        <form onsubmit="saveShiftNote(event, '${dateKey}', '${slotId}')" class="space-y-3">
+          <input id="shift-note-input" type="text" value="${escapeHtml(current.note)}" placeholder="Ex: RDV ophtalmo, Hadj RDV, Prise de sang..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold" />
+          <div class="flex gap-2">
+            ${
+              current.note
+                ? `<button type="button" onclick="clearShiftNote('${dateKey}', '${slotId}')" class="px-3.5 py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-extrabold">Effacer</button>`
+                : ''
+            }
+            <button type="submit" class="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-extrabold">Enregistrer</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveShiftNote(e, dateKey, slotId) {
+      e.preventDefault();
+      const val = document.getElementById('shift-note-input').value.trim();
+      const rec = getDayRecord(dateKey);
+      const current = resolveDayShifts(dateKey)[slotId];
+      rec.shifts[slotId] = { assignee: current.assignee, note: val };
+      saveState(true);
+      closeModal();
+      renderApp();
+    }
+
+    function clearShiftNote(dateKey, slotId) {
+      const rec = getDayRecord(dateKey);
+      const current = resolveDayShifts(dateKey)[slotId];
+      rec.shifts[slotId] = { assignee: current.assignee, note: '' };
+      saveState(true);
+      closeModal();
+      renderApp();
+    }
+
+    function saveCurrentWeekAsTemplate(mondayKey) {
+      [0, 1, 2, 3, 4, 5, 6].forEach((offset) => {
+        const dKey = addDays(mondayKey, offset);
+        const dow = parseDateKey(dKey).getDay();
+        appState.weeklyTemplate[dow] = resolveDayShifts(dKey);
+      });
+      saveState(true);
+      showToast('📅 Semaine enregistrée comme planning type récurrent !');
+    }
+
+    function renewBottle(bottleId, newDate = TODAY_KEY) {
+      appState.bottleDates[bottleId] = newDate;
+      saveState(true);
+      renderApp();
+      showToast('💧 Nouveau flacon enregistré (valable 30 jours).');
+    }
+
+    function addJournalEntry(e) {
+      e.preventDefault();
+      const input = document.getElementById('journal-note-input');
+      const text = (input?.value || '').trim();
+      if (!text) return;
+      const cg = getActiveCaregiver();
+      appState.journalNotes.unshift({
+        id: 'note_' + Date.now(),
+        dateKey: appState.selectedDate,
+        time: formatNowTime(),
+        author: cg.name,
+        text,
+      });
+      saveState(true);
+      renderApp();
+      showToast('📝 Note ajoutée au cahier de transmission.');
+    }
+
+    function openSettingsModal() {
+      openModal(`
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 class="text-lg font-black text-slate-900">⚙️ Synchro Cloud & Sauvegarde</h3>
+          <button type="button" onclick="closeModal()" class="p-2 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button>
+        </div>
+        <div class="space-y-4 text-xs sm:text-sm">
+          <div class="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-950 space-y-1">
+            <div class="font-extrabold">Synchronisation temps réel entre téléphones (Firebase) :</div>
+            <p class="text-xs">Collez ici votre objet JSON <code>firebaseConfig</code> (obtenu gratuitement sur console.firebase.google.com) pour partager les coches en direct avec toute la fratrie.</p>
+          </div>
+
+          <form onsubmit="saveCloudConfig(event)" class="space-y-2.5">
+            <div>
+              <label class="block text-xs font-extrabold uppercase text-slate-600 mb-1">Code groupe familial</label>
+              <input id="cloud-room-code" type="text" value="${escapeHtml(appState.familyRoomCode || 'famille-papa-soins')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-extrabold uppercase text-slate-600 mb-1">Configuration Firebase (JSON)</label>
+              <textarea id="cloud-firebase-json" rows="4" placeholder='{"apiKey":"...","authDomain":"...","projectId":"..."}' class="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-mono">${escapeHtml(appState.firebaseConfigStr || '')}</textarea>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white font-extrabold text-xs">
+              Activer la synchronisation Cloud
+            </button>
+          </form>
+
+          <div class="pt-3 border-t border-slate-200 space-y-2">
+            <div class="font-extrabold text-slate-800">Sauvegarde / Transfert manuel (JSON) :</div>
+            <div class="flex gap-2">
+              <button type="button" onclick="exportBackupJSON()" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-xs">
+                ⬇️ Exporter sauvegarde
+              </button>
+              <label class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-xs text-center cursor-pointer">
+                ⬆️ Importer fichier
+                <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden" />
+              </label>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    function saveCloudConfig(e) {
+      e.preventDefault();
+      appState.familyRoomCode = document.getElementById('cloud-room-code').value.trim() || 'famille-papa-soins';
+      appState.firebaseConfigStr = document.getElementById('cloud-firebase-json').value.trim();
+      saveState(false);
+      initFirebaseSync();
+      closeModal();
+      showToast('☁️ Paramètres Cloud enregistrés.');
+    }
+
+    function exportBackupJSON() {
+      const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Sauvegarde_Soins_Papa_${TODAY_KEY}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function importBackupJSON(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const imported = JSON.parse(ev.target.result);
+          appState = { ...appState, ...imported };
+          saveState(true);
+          closeModal();
+          renderCaregiverBar();
+          renderApp();
+          showToast('✅ Sauvegarde restaurée avec succès !');
+        } catch (err) {
+          showToast('❌ Fichier de sauvegarde invalide.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // ------------------------------------------------------------------------
+    // 8. RENDU DE L'INTERFACE (BARRE AIDANTS + 4 ONGLETS)
+    // ------------------------------------------------------------------------
+    function renderCaregiverBar() {
+      const container = document.getElementById('caregiver-pills');
+      if (!container) return;
+
+      const pills = appState.caregivers
+        .map((cg) => {
+          const isSelected = cg.id === appState.activeCaregiverId;
+          return `
+            <button
+              type="button"
+              onclick="setActiveCaregiver('${cg.id}')"
+              style="${isSelected ? `background-color:${cg.color};border-color:${cg.color};` : ''}"
+              class="px-3 py-1.5 rounded-full text-xs font-extrabold transition shrink-0 flex items-center gap-1.5 border ${
+                isSelected
+                  ? 'text-white shadow-xs scale-105'
+                  : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+              }"
+            >
+              <span class="w-2 h-2 rounded-full" style="background-color:${isSelected ? '#ffffff' : cg.color}"></span>
+              <span>${escapeHtml(cg.name)}</span>
+            </button>`;
+        })
+        .join('');
+
+      container.innerHTML =
+        pills +
+        `<button type="button" onclick="openCaregiverModal()" class="px-2.5 py-1.5 rounded-full text-xs font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 shrink-0">+ Aidant</button>`;
+    }
+
+    function renderCheckCard({ taskId, title, subtitle, color = 'indigo', requireCoumadine = false }) {
+      const rec = getDayRecord(appState.selectedDate);
+      const taskObj = rec.tasks?.[taskId];
+      const isDone = Boolean(taskObj?.done);
+
+      const styles = {
+        indigo: isDone ? 'bg-indigo-50 border-indigo-400 text-indigo-950' : 'bg-white border-slate-200 hover:border-indigo-300',
+        rose: isDone ? 'bg-rose-50 border-rose-400 text-rose-950' : 'bg-white border-rose-200 hover:border-rose-400',
+        sky: isDone ? 'bg-sky-50 border-sky-400 text-sky-950' : 'bg-white border-sky-200 hover:border-sky-400',
+        slate: isDone ? 'bg-slate-200/70 border-slate-500 text-slate-950' : 'bg-white border-slate-300 hover:border-slate-500',
+        emerald: isDone ? 'bg-emerald-50 border-emerald-400 text-emerald-950' : 'bg-white border-emerald-200 hover:border-emerald-400',
+      };
+
+      const checkColor = {
+        indigo: '#4f46e5',
+        rose: '#e11d48',
+        sky: '#0284c7',
+        slate: '#334155',
+        emerald: '#059669',
+      }[color];
+
+      return `
+        <button
+          type="button"
+          onclick="toggleTask('${taskId}', ${requireCoumadine})"
+          class="w-full text-left p-3.5 rounded-2xl border-2 transition flex items-start gap-3 active:scale-[0.99] ${styles[color]}"
+        >
+          <div class="mt-0.5 shrink-0">
+            ${
+              isDone
+                ? `<svg class="w-7 h-7" style="color:${checkColor}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`
+                : `<svg class="w-7 h-7 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/></svg>`
+            }
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="font-extrabold text-sm sm:text-base leading-snug ${isDone ? 'line-through opacity-75' : 'text-slate-900'}">
+              ${escapeHtml(title)}
+            </div>
+            ${subtitle ? `<div class="text-xs text-slate-600 mt-0.5 leading-snug">${escapeHtml(subtitle)}</div>` : ''}
+            ${
+              isDone
+                ? `<div class="mt-2 inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white border border-slate-200 shadow-2xs text-slate-800">
+                    <span class="text-emerald-600">✓</span> Validé par <strong>${escapeHtml(taskObj.by)}</strong> à <strong>${escapeHtml(taskObj.at)}</strong>
+                   </div>`
+                : ''
+            }
+          </div>
+        </button>
+      `;
+    }
+
+    function renderSoinsTab() {
+      const dKey = appState.selectedDate;
+      const isToday = dKey === TODAY_KEY;
+      const isDialysis = isDialysisDate(dKey);
+      const rec = getDayRecord(dKey);
+      const tasks = rec.tasks || {};
+      const effDose = getEffectiveCoumadineDose(dKey);
+      const nowHour = new Date().getHours();
+
+      // Calcul progression
+      const baseIds = [
+        'meds_matin',
+        'meds_soir',
+        'gly_matin',
+        'gly_midi',
+        'gly_soir',
+        'gly_soir_abasaglar',
+        'drops_thealose_matin',
+        'drops_cosopt_matin',
+        'drops_alphagan_matin',
+        'drops_thealose_midi',
+        'drops_thealose_soir',
+        'drops_cosopt_soir',
+        'drops_alphagan_soir',
+      ];
+      const allIds = isDialysis ? ['dialysis_patch', 'dialysis_booklet', ...baseIds] : baseIds;
+      const doneCount = allIds.filter((id) => tasks[id]?.done).length;
+      const pct = Math.round((doneCount / allIds.length) * 100);
+
+      // Alertes horaires intelligentes (uniquement aujourd'hui)
+      const alerts = [];
+      if (isToday) {
+        if (isDialysis && nowHour >= 9 && nowHour < 15 && (!tasks.dialysis_patch?.done || !tasks.dialysis_booklet?.done)) {
+          alerts.push({
+            level: 'critical',
+            title: '🏥 Préparation Dialyse avant départ',
+            desc: 'Vérifiez que les 2 patchs de lidocaïne sont posés et que le carnet Coumadine lui a été remis.',
+          });
+        }
+        if (nowHour >= 10 && !tasks.meds_matin?.done) {
+          alerts.push({
+            level: 'high',
+            title: '💊 Médicaments du matin en attente (après 10h)',
+            desc: 'La prise des médicaments du matin n’a pas encore été cochée.',
+          });
+        }
+        if (nowHour >= 10 && (!tasks.drops_thealose_matin?.done || !tasks.drops_cosopt_matin?.done || !tasks.drops_alphagan_matin?.done)) {
+          alerts.push({
+            level: 'info',
+            title: '👁️ Collyres du matin incomplets',
+            desc: 'Théalose, Cosopt et Alphagan à mettre dans les 2 yeux (espacés de 5 min).',
+          });
+        }
+        if (nowHour >= 14 && !tasks.gly_midi?.done) {
+          alerts.push({
+            level: 'info',
+            title: '🩸 Glycémie / Novorapid du midi non validée',
+            desc: 'Pensez au contrôle glycémique et au collyre Théalose du midi.',
+          });
+        }
+        if ((nowHour > 20 || (nowHour === 20 && new Date().getMinutes() >= 30)) && !tasks.meds_soir?.done) {
+          alerts.push({
+            level: 'critical',
+            title: isDialysis
+              ? '⚠️ Soir de Dialyse : Vérifier le cahier Coumadine (après 20h30) !'
+              : '💊 Médicaments du soir & Coumadine non validés',
+            desc: isDialysis
+              ? 'Ouvrez le cahier de suivi de la dialyse et confirmez la dose de Coumadine rose avant de valider.'
+              : 'Vérifiez la prise des médicaments du soir avec la dose de Coumadine.',
+          });
+        }
+      }
+
+      // Rappels RDV actifs aujourd'hui
+      const rdvReminders = getActiveRdvReminders();
+      const rdvBannerHtml = rdvReminders
+        .map(({ rdv, step, ack }) => {
+          const comp = appState.caregivers.find((c) => c.id === rdv.companionId);
+          return `
+            <div class="p-3.5 rounded-2xl border-2 bg-amber-50 border-amber-400 text-amber-950 space-y-2 shadow-xs">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="px-2 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-black uppercase">🔔 Rappel ${step.label}</span>
+                  <div class="font-extrabold text-sm sm:text-base mt-1">${escapeHtml(rdv.title)} — ${formatFrenchDate(rdv.date)} ${rdv.time ? `à ${rdv.time}` : ''}</div>
+                  <div class="text-xs mt-0.5">👤 Accompagnateur : <strong>${comp ? escapeHtml(comp.name) : 'À définir'}</strong> ${rdv.notes ? `• 📝 ${escapeHtml(rdv.notes)}` : ''}</div>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-amber-200">
+                ${
+                  ack
+                    ? `<span class="text-xs font-extrabold text-emerald-800 bg-white px-2.5 py-1 rounded-xl border border-emerald-200">✓ Vu par ${escapeHtml(ack.by)} à ${ack.at}</span>`
+                    : `<button type="button" onclick="acknowledgeRdvReminder('${rdv.id}', '${step.key}')" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold">✓ J'ai vu / Acquitter</button>`
+                }
+                <button type="button" onclick="shareRdvWhatsApp('${rdv.id}', '${step.short}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">📲 WhatsApp</button>
+              </div>
+            </div>`;
+        })
+        .join('');
+
+      const alertsHtml = alerts
+        .map(
+          (al) => `
+          <div class="p-3.5 rounded-2xl border-2 flex items-start gap-2.5 ${
+            al.level === 'critical'
+              ? 'bg-rose-50 border-rose-400 text-rose-950 animate-urgent'
+              : al.level === 'high'
+              ? 'bg-amber-50 border-amber-400 text-amber-950'
+              : 'bg-sky-50 border-sky-300 text-sky-950'
+          }">
+            <span class="text-lg shrink-0">⚠️</span>
+            <div>
+              <div class="font-extrabold text-xs sm:text-sm">${escapeHtml(al.title)}</div>
+              <div class="text-xs opacity-90 mt-0.5">${escapeHtml(al.desc)}</div>
+            </div>
+          </div>`
+        )
+        .join('');
+
+      // Qui est de garde aujourd'hui ?
+      const todayShifts = resolveDayShifts(dKey);
+      const shiftsMiniHtml = ['matin', 'midi', 'aprem', 'soir']
+        .map((sId) => {
+          const slotMeta = SHIFT_SLOTS.find((s) => s.id === sId);
+          const sData = todayShifts[sId];
+          const cg = appState.caregivers.find((c) => c.id === sData.assignee);
+          const isDialSlot = sData.assignee === 'DIALYSE';
+          return `
+            <div class="p-2 rounded-xl border ${isDialSlot ? 'bg-rose-50 border-rose-200' : 'bg-slate-50 border-slate-200'}">
+              <div class="text-[10px] font-extrabold uppercase text-slate-400">${slotMeta.short}</div>
+              <div class="text-xs font-extrabold truncate mt-0.5 ${isDialSlot ? 'text-rose-700' : 'text-slate-900'}">
+                ${isDialSlot ? '🏥 Dialyse' : cg ? escapeHtml(cg.name) : '— Libre —'}
+              </div>
+              ${sData.note ? `<div class="text-[10px] font-bold text-amber-800 truncate mt-0.5">📌 ${escapeHtml(sData.note)}</div>` : ''}
+            </div>`;
+        })
+        .join('');
+
+      // Section Dialyse (prioritaire Mardi/Jeudi/Samedi, repliable les autres jours)
+      const dialysisContentHtml = `
+        <div class="space-y-2.5 pt-2">
+          ${renderCheckCard({
+            taskId: 'dialysis_patch',
+            title: '1. Mettre 2 patchs de lidocaïne',
+            subtitle: 'À poser avant le départ pour la séance de dialyse',
+            color: 'rose',
+          })}
+          ${renderCheckCard({
+            taskId: 'dialysis_booklet',
+            title: '2. Lui donner le carnet de suivi Coumadine',
+            subtitle: 'Indispensable pour que l’équipe adapte le dosage du médicament rose du soir',
+            color: 'rose',
+          })}
+        </div>
+      `;
+
+      const dialysisSectionHtml = isDialysis
+        ? `
+          <section class="bg-white rounded-3xl p-4 border-2 border-rose-400 shadow-xs space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-xl">🏥</span>
+                <div>
+                  <h2 class="text-base sm:text-lg font-black text-rose-950">Avant la Dialyse (Aujourd'hui)</h2>
+                  <p class="text-xs text-rose-700 font-semibold">Mardi, Jeudi, Samedi après-midi</p>
+                </div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[11px] font-black">PRIORITAIRE</span>
+            </div>
+            ${dialysisContentHtml}
+          </section>`
+        : `
+          <section class="bg-white rounded-3xl p-3.5 border border-slate-200 shadow-xs">
+            <button type="button" onclick="appState.showDialysisPreview = !appState.showDialysisPreview; renderApp();" class="w-full flex items-center justify-between text-left">
+              <span class="text-xs font-extrabold text-slate-600">🏥 Protocole Avant Dialyse (Mardi / Jeudi / Samedi)</span>
+              <span class="text-xs font-bold text-indigo-600">${appState.showDialysisPreview ? 'Masquer ▲' : 'Afficher ▼'}</span>
+            </button>
+            ${appState.showDialysisPreview ? dialysisContentHtml : ''}
+          </section>`;
+
+      // Boutons de dosage Coumadine (0, 1/2, 1, 1.5, 2 cp)
+      const coumadineButtonsHtml = COUMADINE_DOSES.map((dose) => {
+        const selected = effDose === dose;
+        const confirmedToday = rec.coumadineDose === dose;
+        return `
+          <button
+            type="button"
+            onclick="selectCoumadineDose('${dose}')"
+            class="py-3 px-1 rounded-2xl border-2 text-center transition font-black ${
+              selected
+                ? 'bg-rose-600 border-rose-700 text-white shadow-sm scale-[1.03]'
+                : 'bg-rose-50/60 border-rose-200 text-rose-950 hover:bg-rose-100'
+            }"
+          >
+            <div class="text-base sm:text-lg leading-none">${dose}</div>
+            <div class="text-[10px] font-bold mt-1 opacity-90">${confirmedToday ? '✓ cp' : 'cp rose'}</div>
+          </button>`;
+      }).join('');
+
+      // Créneaux Glycémie & Stylo Bleu (Matin, Midi, Soir)
+      const glyPeriods = [
+        { id: 'matin', label: 'Matin — Stylo Bleu (Novorapid)', taskId: 'gly_matin' },
+        { id: 'midi', label: 'Midi — Stylo Bleu (Novorapid)', taskId: 'gly_midi' },
+        { id: 'soir', label: 'Soir — Stylo Bleu (Novorapid)', taskId: 'gly_soir' },
+      ];
+      const glyCardsHtml = glyPeriods
+        .map((p) => {
+          const entry = rec.glycemia?.[p.id] || {};
+          return `
+            <div class="p-3 rounded-2xl bg-sky-50/50 border border-sky-200 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-extrabold uppercase text-sky-950">🔵 ${p.label}</span>
+                <div class="flex items-center gap-2">
+                  <div class="flex items-center gap-1 bg-white px-2.5 py-1.5 rounded-xl border border-sky-300">
+                    <input
+                      type="number"
+                      step="0.01"
+                      placeholder="Glycémie"
+                      value="${escapeHtml(entry.value || '')}"
+                      onchange="updateGlycemia('${p.id}', 'value', this.value)"
+                      class="w-16 text-xs font-black text-slate-900 focus:outline-none"
+                    />
+                    <span class="text-[11px] font-bold text-slate-400">g/L</span>
+                  </div>
+                  <div class="flex items-center gap-1 bg-sky-100 px-2.5 py-1.5 rounded-xl border border-sky-300">
+                    <input
+                      type="number"
+                      step="1"
+                      placeholder="UI"
+                      value="${escapeHtml(entry.units || '')}"
+                      onchange="updateGlycemia('${p.id}', 'units', this.value)"
+                      class="w-10 text-xs font-black text-sky-950 bg-transparent text-center focus:outline-none"
+                    />
+                    <span class="text-[11px] font-extrabold text-sky-800">UI</span>
+                  </div>
+                </div>
+              </div>
+              ${renderCheckCard({
+                taskId: p.taskId,
+                title: `Validé ${p.id} (${entry.units ? `${entry.units} UI stylo bleu` : 'selon schéma'})`,
+                subtitle: entry.value
+                  ? `Glycémie relevée : ${entry.value} g/L`
+                  : 'Saisissez la glycémie en g/L pour calculer automatiquement les unités',
+                color: 'sky',
+              })}
+            </div>`;
+        })
+        .join('');
+
+      // Helper bouton collyre + mini bouton 5 min
+      const renderDropRow = (taskId, title) => `
+        <div class="flex items-stretch gap-2">
+          <div class="flex-1">
+            ${renderCheckCard({
+              taskId,
+              title,
+              subtitle: '1 goutte dans les 2 yeux',
+              color: 'emerald',
+            })}
+          </div>
+          <button
+            type="button"
+            onclick="startEyeTimer('${escapeHtml(title)}')"
+            class="px-3 rounded-2xl bg-emerald-100 hover:bg-emerald-200 border-2 border-emerald-300 text-emerald-950 font-black text-xs flex flex-col items-center justify-center shrink-0 active:scale-95"
+            title="Lancer pause de 5 minutes"
+          >
+            <span>⏱️</span>
+            <span>5 min</span>
+          </button>
+        </div>`;
+
+      return `
+        ${rdvBannerHtml}
+        ${alertsHtml}
+
+        <!-- Carte Navigation Date & Barre de progression -->
+        <section class="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <button type="button" onclick="changeSelectedDate(-1)" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-black text-slate-700">◀</button>
+            <div class="text-center flex-1">
+              <div class="text-base sm:text-lg font-black capitalize text-slate-900">
+                ${formatFrenchDate(dKey)}
+              </div>
+              <div class="mt-1 flex items-center justify-center gap-2 flex-wrap">
+                ${
+                  isDialysis
+                    ? `<span class="px-3 py-0.5 rounded-full text-xs font-black bg-rose-100 text-rose-800 border border-rose-300">🏥 JOUR DE DIALYSE (AM)</span>`
+                    : `<span class="px-3 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">Journée standard</span>`
+                }
+                ${
+                  !isToday
+                    ? `<button type="button" onclick="goToToday()" class="text-xs font-extrabold text-indigo-600 underline">Revenir à aujourd'hui</button>`
+                    : ''
+                }
+              </div>
+            </div>
+            <button type="button" onclick="changeSelectedDate(1)" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-black text-slate-700">▶</button>
+          </div>
+
+          <!-- Aperçu rapide équipe de garde du jour -->
+          <div class="grid grid-cols-4 gap-1.5 pt-1">${shiftsMiniHtml}</div>
+
+          <!-- Barre de progression -->
+          <div class="pt-2 border-t border-slate-100">
+            <div class="flex justify-between text-xs font-extrabold text-slate-600 mb-1">
+              <span>Progression des soins</span>
+              <span class="text-indigo-700">${doneCount} / ${allIds.length} (${pct}%)</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full bg-indigo-600 transition-all duration-300 rounded-full" style="width:${pct}%"></div>
+            </div>
+          </div>
+        </section>
+
+        ${dialysisSectionHtml}
+
+        <!-- MÉDICAMENTS MATIN & SOIR + COUMADINE -->
+        <section class="bg-white rounded-3xl p-4 border-2 border-indigo-200 shadow-xs space-y-4">
+          <div class="flex items-center gap-2.5">
+            <span class="text-2xl">💊</span>
+            <div>
+              <h2 class="text-base sm:text-lg font-black text-slate-900">Médicaments Matin & Soir (Coumadine)</h2>
+              <p class="text-xs text-slate-500">Pilulier du matin + contrôle obligatoire Coumadine rose le soir</p>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-xs font-extrabold uppercase text-indigo-700">☀️ Prise du Matin</div>
+            ${renderCheckCard({
+              taskId: 'meds_matin',
+              title: 'Donner les médicaments du matin',
+              subtitle: 'Vérifier l’ensemble du traitement oral du matin',
+              color: 'indigo',
+            })}
+          </div>
+
+          <div class="pt-3 border-t border-slate-100 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-xs font-extrabold uppercase text-rose-700">🌙 Prise du Soir & Coumadine (Comprimé rose 2 mg)</span>
+              ${
+                effDose
+                  ? `<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-900 text-xs font-black border border-rose-300">Dose : ${effDose} cp</span>`
+                  : ''
+              }
+            </div>
+
+            ${
+              isDialysis
+                ? `<div class="p-3 rounded-2xl bg-rose-50 border-2 border-rose-400 text-rose-950 text-xs sm:text-sm space-y-1">
+                    <div class="font-black">⚠️ SOIR DE DIALYSE — VÉRIFIER LE CAHIER DE SUIVI :</div>
+                    <p>Avant de donner les médicaments du soir, ouvrez le <strong>cahier de suivi de la dialyse</strong> et sélectionnez le dosage prescrit de <strong>Coumadine (comprimé rose)</strong> :</p>
+                   </div>`
+                : `<div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
+                    Dernier dosage mémorisé : <strong>${effDose ? effDose + ' cp rose' : 'non défini'}</strong> (modifiable ci-dessous si besoin) :
+                   </div>`
+            }
+
+            <div class="grid grid-cols-5 gap-2">${coumadineButtonsHtml}</div>
+
+            ${renderCheckCard({
+              taskId: 'meds_soir',
+              title: effDose
+                ? `Donner médicaments du soir + ${effDose} cp de Coumadine`
+                : 'Donner médicaments du soir + Coumadine (choisir dose ci-dessus)',
+              subtitle: isDialysis
+                ? 'Après vérification et mise à jour dans le cahier de suivi de dialyse'
+                : 'Conforme au livret de suivi Coumadine',
+              color: 'rose',
+              requireCoumadine: true,
+            })}
+          </div>
+        </section>
+
+        <!-- GLYCÉMIE & INSULINE -->
+        <section class="bg-white rounded-3xl p-4 border-2 border-sky-200 shadow-xs space-y-4">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2.5">
+              <span class="text-2xl">🩸</span>
+              <div>
+                <h2 class="text-base sm:text-lg font-black text-slate-900">Glycémie & Insuline</h2>
+                <p class="text-xs text-slate-500">Stylo bleu Novorapid (3x/j) • Stylo gris Abasaglar (Soir)</p>
+              </div>
+            </div>
+            <button type="button" onclick="openPenGuideModal()" class="px-3 py-1.5 rounded-xl bg-sky-100 hover:bg-sky-200 border border-sky-300 text-sky-950 text-xs font-extrabold">
+              📖 Mode d'emploi stylo
+            </button>
+          </div>
+
+          <div class="space-y-3">${glyCardsHtml}</div>
+
+          <div class="pt-2 border-t border-slate-100 space-y-2">
+            <div class="text-xs font-extrabold uppercase text-slate-700">⚪ Soir Uniquement — Stylo Gris</div>
+            ${renderCheckCard({
+              taskId: 'gly_soir_abasaglar',
+              title: "Injecter 35 UI d'Abasaglar (Stylo gris)",
+              subtitle: "Pli cutané à 90° • Compter jusqu'à 10 avant de retirer l'aiguille",
+              color: 'slate',
+            })}
+          </div>
+        </section>
+
+        <!-- COLLYRES -->
+        <section class="bg-white rounded-3xl p-4 border-2 border-emerald-200 shadow-xs space-y-4">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2.5">
+              <span class="text-2xl">👁️</span>
+              <div>
+                <h2 class="text-base sm:text-lg font-black text-slate-900">Collyres (Les 2 yeux)</h2>
+                <p class="text-xs text-slate-500">Attendre <strong>5 minutes d'intervalle</strong> entre chaque goutte</p>
+              </div>
+            </div>
+            <button type="button" onclick="startEyeTimer('Collyres')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs">
+              ⏱️ Minuteur 5 min
+            </button>
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-xs font-extrabold uppercase text-emerald-800">☀️ Matin</div>
+            ${renderDropRow('drops_thealose_matin', 'Théalose (Matin)')}
+            ${renderDropRow('drops_cosopt_matin', 'Cosopt Collyre (Matin)')}
+            ${renderDropRow('drops_alphagan_matin', 'Alphagan (Matin)')}
+          </div>
+
+          <div class="pt-2 border-t border-slate-100 space-y-2">
+            <div class="text-xs font-extrabold uppercase text-emerald-800">🌤️ Midi</div>
+            ${renderDropRow('drops_thealose_midi', 'Théalose (Midi)')}
+          </div>
+
+          <div class="pt-2 border-t border-slate-100 space-y-2">
+            <div class="text-xs font-extrabold uppercase text-emerald-800">🌙 Soir</div>
+            ${renderDropRow('drops_thealose_soir', 'Théalose (Soir)')}
+            ${renderDropRow('drops_cosopt_soir', 'Cosopt Collyre (Soir)')}
+            ${renderDropRow('drops_alphagan_soir', 'Alphagan (Soir)')}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderRdvTab() {
+      const upcoming = appState.appointments
+        .filter((r) => !r.completed)
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      const cardsHtml = upcoming
+        .map((rdv) => {
+          const diff = daysBetween(TODAY_KEY, rdv.date);
+          const comp = appState.caregivers.find((c) => c.id === rdv.companionId);
+          const activeStep = REMINDER_STEPS.find((s) => s.offset === diff && rdv.reminders?.[s.key]);
+          const isToday = diff === 0;
+          const isSoon = diff > 0 && diff <= 2;
+
+          const badgesHtml = REMINDER_STEPS.map((st) => {
+            if (!rdv.reminders?.[st.key]) return '';
+            const ack = rdv.acknowledged?.[st.key];
+            return `<span class="px-2 py-0.5 rounded-lg text-[11px] font-bold border ${
+              ack
+                ? 'bg-emerald-100 border-emerald-300 text-emerald-900'
+                : activeStep?.key === st.key
+                ? 'bg-rose-600 border-rose-700 text-white'
+                : 'bg-white border-slate-200 text-slate-600'
+            }">${st.short}${ack ? ` ✓ (${escapeHtml(ack.by)})` : ''}</span>`;
+          }).join('');
+
+          return `
+            <div class="p-4 rounded-2xl border-2 space-y-3 ${
+              isToday ? 'bg-rose-50 border-rose-400' : isSoon ? 'bg-amber-50/80 border-amber-300' : 'bg-slate-50 border-slate-200'
+            }">
+              <div class="flex items-start justify-between gap-2">
+                <div class="space-y-1">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-black ${
+                      isToday ? 'bg-rose-600 text-white' : isSoon ? 'bg-amber-500 text-white' : 'bg-indigo-100 text-indigo-900'
+                    }">
+                      ${isToday ? '🚨 AUJOURD’HUI (Jour J)' : diff === 1 ? '⏰ DEMAIN (J-1)' : diff > 1 ? `Dans ${diff} j (J-${diff})` : 'Passé'}
+                    </span>
+                    <h3 class="font-black text-base text-slate-900">${escapeHtml(rdv.title)}</h3>
+                  </div>
+                  <div class="text-xs sm:text-sm font-bold text-slate-700 capitalize">
+                    🗓️ ${formatFrenchDate(rdv.date)} ${rdv.time ? `à ${rdv.time}` : ''} ${rdv.location ? `• 📍 ${escapeHtml(rdv.location)}` : ''}
+                  </div>
+                  <div class="text-xs text-slate-600">
+                    👤 Accompagnateur : <strong>${comp ? escapeHtml(comp.name) : 'À définir'}</strong>
+                  </div>
+                  ${rdv.notes ? `<div class="p-2 rounded-xl bg-white border border-slate-200 text-xs text-slate-700">📝 ${escapeHtml(rdv.notes)}</div>` : ''}
+                </div>
+
+                <div class="flex gap-1 shrink-0">
+                  <button type="button" onclick="openRdvModal('${rdv.id}')" class="p-2 rounded-xl bg-white border border-slate-200 text-xs font-bold">✏️</button>
+                  <button type="button" onclick="deleteRdv('${rdv.id}')" class="p-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-rose-600">🗑️</button>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200/80">
+                <span class="text-[11px] font-bold text-slate-500">Rappels :</span>
+                ${badgesHtml}
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div class="flex flex-wrap gap-1.5">
+                  ${
+                    activeStep && !rdv.acknowledged?.[activeStep.key]
+                      ? `<button type="button" onclick="acknowledgeRdvReminder('${rdv.id}', '${activeStep.key}')" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold">✓ Acquitter ${activeStep.short}</button>`
+                      : ''
+                  }
+                  <button type="button" onclick="shareRdvWhatsApp('${rdv.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">📲 WhatsApp</button>
+                  <button type="button" onclick="downloadRdvICS('${rdv.id}')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-300 text-slate-800 text-xs font-bold">📆 Agenda (.ics)</button>
+                </div>
+                <button type="button" onclick="toggleRdvDone('${rdv.id}')" class="px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-extrabold">
+                  ✓ Fait
+                </button>
+              </div>
+            </div>`;
+        })
+        .join('');
+
+      return `
+        <section class="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs space-y-4">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h2 class="text-lg font-black text-slate-900">📅 Rendez-vous & Rappels</h2>
+              <p class="text-xs text-slate-500">Alertes automatiques à <strong>J-7</strong>, <strong>J-2</strong>, <strong>J-1</strong> et <strong>Jour J</strong></p>
+            </div>
+            <button type="button" onclick="openRdvModal()" class="px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-extrabold shadow-xs">
+              + Ajouter un RDV
+            </button>
+          </div>
+
+          <div class="space-y-3">
+            ${cardsHtml || `<div class="p-6 text-center rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-sm font-bold text-slate-500">Aucun rendez-vous prévu.</div>`}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderPlanningTab() {
+      const mondayKey = getMondayOfWeek(appState.selectedDate);
+      const visibleSlots = appState.showNightShift
+        ? SHIFT_SLOTS
+        : SHIFT_SLOTS.filter((s) => s.id !== 'nuit');
+
+      const daysHtml = [0, 1, 2, 3, 4, 5, 6]
+        .map((offset) => {
+          const dKey = addDays(mondayKey, offset);
+          const isDial = isDialysisDate(dKey);
+          const resolved = resolveDayShifts(dKey);
+
+          const slotsHtml = visibleSlots
+            .map((slot) => {
+              const sData = resolved[slot.id];
+              const isDialSlot = sData.assignee === 'DIALYSE';
+              const optionsHtml = appState.caregivers
+                .map(
+                  (c) =>
+                    `<option value="${c.id}" ${sData.assignee === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`
+                )
+                .join('');
+
+              return `
+                <div class="p-2.5 rounded-xl border flex flex-col justify-between gap-1.5 ${
+                  isDialSlot ? 'bg-rose-100/90 border-rose-300' : 'bg-white border-slate-200'
+                }">
+                  <div>
+                    <div class="text-[10px] font-extrabold uppercase text-slate-500 mb-1">${slot.short}</div>
+                    <select
+                      onchange="updateShiftAssignee('${dKey}', '${slot.id}', this.value)"
+                      class="w-full text-xs font-extrabold rounded-lg px-2 py-1.5 border ${
+                        isDialSlot ? 'bg-rose-600 text-white border-rose-700' : 'bg-slate-50 text-slate-900 border-slate-200'
+                      }"
+                    >
+                      <option value="">— Libre —</option>
+                      <option value="DIALYSE" ${isDialSlot ? 'selected' : ''}>🏥 En dialyse</option>
+                      ${optionsHtml}
+                    </select>
+                  </div>
+                  <div>
+                    ${
+                      sData.note
+                        ? `<button type="button" onclick="openShiftNoteModal('${dKey}', '${slot.id}')" class="w-full text-left px-2 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 text-[11px] font-extrabold truncate">📌 ${escapeHtml(sData.note)}</button>`
+                        : `<button type="button" onclick="openShiftNoteModal('${dKey}', '${slot.id}')" class="text-[10px] font-bold text-slate-400 hover:text-indigo-600">+ Note / RDV</button>`
+                    }
+                  </div>
+                </div>`;
+            })
+            .join('');
+
+          return `
+            <div class="p-3.5 rounded-2xl border-2 ${
+              dKey === TODAY_KEY
+                ? 'bg-indigo-50/50 border-indigo-400'
+                : isDial
+                ? 'bg-rose-50/30 border-rose-200'
+                : 'bg-slate-50/80 border-slate-200'
+            }">
+              <div class="flex items-center justify-between gap-2 mb-2.5">
+                <div class="font-black text-sm sm:text-base capitalize text-slate-900 flex items-center gap-2">
+                  <span>${formatFrenchDate(dKey)}</span>
+                  ${dKey === TODAY_KEY ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-600 text-white">Aujourd'hui</span>` : ''}
+                </div>
+                ${isDial ? `<span class="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300">🏥 Dialyse AM</span>` : ''}
+              </div>
+              <div class="grid grid-cols-2 ${appState.showNightShift ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-2">
+                ${slotsHtml}
+              </div>
+            </div>`;
+        })
+        .join('');
+
+      return `
+        <section class="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs space-y-4">
+          <div class="flex items-start sm:items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h2 class="text-lg font-black text-slate-900">🗓️ Planning Semaine de la Fratrie</h2>
+              <p class="text-xs text-slate-500">Modifiable en 1 clic par n'importe quel frère ou sœur</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" onclick="appState.showNightShift = !appState.showNightShift; renderApp();" class="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-300 text-xs font-bold">
+                ${appState.showNightShift ? 'Masquer Nuit' : '+ Créneau Nuit'}
+              </button>
+              <button type="button" onclick="saveCurrentWeekAsTemplate('${mondayKey}')" class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-extrabold">
+                ✓ Semaine type
+              </button>
+              <button type="button" onclick="openCaregiverModal()" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">
+                + Aidant
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between bg-slate-50 p-2.5 rounded-2xl border border-slate-200">
+            <button type="button" onclick="changeSelectedDate(-7)" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold">◀ Sem. préc.</button>
+            <span class="text-xs font-extrabold text-slate-700 capitalize">Semaine du ${formatFrenchDate(mondayKey)}</span>
+            <button type="button" onclick="changeSelectedDate(7)" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold">Sem. suiv. ▶</button>
+          </div>
+
+          <div class="space-y-3">${daysHtml}</div>
+        </section>
+      `;
+    }
+
+    function renderFlaconsAndJournalTab() {
+      const bottlesHtml = EYE_BOTTLES.map((b) => {
+        const openedOn = appState.bottleDates[b.id] || TODAY_KEY;
+        const age = daysBetween(openedOn, TODAY_KEY);
+        const left = Math.max(0, 30 - age);
+        const expired = age >= 30;
+        const warn = age >= 25 && age < 30;
+
+        return `
+          <div class="p-4 rounded-2xl border-2 space-y-2.5 ${
+            expired ? 'bg-rose-50 border-rose-400' : warn ? 'bg-amber-50 border-amber-300' : 'bg-emerald-50/50 border-emerald-200'
+          }">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="font-black text-base text-slate-900">${escapeHtml(b.name)}</div>
+                <div class="text-xs text-slate-600">${escapeHtml(b.schedule)}</div>
+                <div class="text-[11px] font-bold text-emerald-800 mt-0.5">${escapeHtml(b.note)}</div>
+              </div>
+              <span class="px-3 py-1 rounded-full text-xs font-black ${
+                expired ? 'bg-rose-600 text-white' : warn ? 'bg-amber-500 text-white' : 'bg-emerald-600 text-white'
+              }">
+                ${expired ? `À JETER (${age} j)` : `Reste ${left} j`}
+              </span>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-black/10">
+              <div class="flex items-center gap-2 text-xs font-bold">
+                <span>Ouvert le :</span>
+                <input type="date" value="${openedOn}" onchange="renewBottle('${b.id}', this.value)" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold" />
+              </div>
+              <button type="button" onclick="renewBottle('${b.id}')" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold">
+                Nouveau flacon ouvert aujourd'hui
+              </button>
+            </div>
+          </div>`;
+      }).join('');
+
+      const notesHtml = appState.journalNotes
+        .map(
+          (n) => `
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs sm:text-sm">
+            <div class="flex justify-between text-xs text-slate-500 mb-1">
+              <strong class="text-indigo-700">${escapeHtml(n.author)}</strong>
+              <span>${n.dateKey} à ${n.time}</span>
+            </div>
+            <div class="text-slate-900 font-medium">${escapeHtml(n.text)}</div>
+          </div>`
+        )
+        .join('');
+
+      return `
+        <section class="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs space-y-3">
+          <div>
+            <h2 class="text-lg font-black text-slate-900">💧 Flacons de Collyres (Règle des 30 jours)</h2>
+            <p class="text-xs text-slate-500">« Les flacons sont à jeter au bout d'un mois d'utilisation »</p>
+          </div>
+          <div class="space-y-3">${bottlesHtml}</div>
+        </section>
+
+        <section class="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs space-y-3">
+          <h2 class="text-lg font-black text-slate-900">📝 Cahier de transmission familial</h2>
+          <form onsubmit="addJournalEntry(event)" class="flex gap-2">
+            <input id="journal-note-input" type="text" required placeholder="Note de ${escapeHtml(getActiveCaregiver().name)} (ex: Bonne nuit, pharmacie faite...)" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium" />
+            <button type="submit" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white font-extrabold text-sm">Publier</button>
+          </form>
+          <div class="space-y-2">
+            ${notesHtml || `<div class="text-xs text-slate-400 text-center py-4">Aucune note enregistrée pour le moment.</div>`}
+          </div>
+        </section>
+      `;
+    }
+
+    function updateNavBarState() {
+      const tabs = ['soins', 'rdv', 'planning', 'flacons'];
+      tabs.forEach((t) => {
+        const btn = document.getElementById(`nav-btn-${t}`);
+        if (!btn) return;
+        if (appState.activeTab === t) {
+          btn.className =
+            'relative py-2 px-1 rounded-2xl flex flex-col items-center justify-center gap-1 transition bg-indigo-600 text-white font-extrabold shadow-xs';
+        } else {
+          btn.className =
+            'relative py-2 px-1 rounded-2xl flex flex-col items-center justify-center gap-1 transition text-slate-500 hover:bg-slate-100 font-semibold';
+        }
+      });
+
+      // Badge RDV non acquittés
+      const unackCount = getActiveRdvReminders().filter((r) => !r.ack).length;
+      const rdvBadge = document.getElementById('nav-rdv-badge');
+      if (rdvBadge) {
+        if (unackCount > 0) {
+          rdvBadge.textContent = unackCount;
+          rdvBadge.classList.remove('hidden');
+        } else {
+          rdvBadge.classList.add('hidden');
+        }
+      }
+
+      // Badge flacon expiré (>= 30 jours)
+      const hasExpiredBottle = EYE_BOTTLES.some(
+        (b) => daysBetween(appState.bottleDates[b.id] || TODAY_KEY, TODAY_KEY) >= 30
+      );
+      const flaconBadge = document.getElementById('nav-flacons-badge');
+      if (flaconBadge) {
+        flaconBadge.classList.toggle('hidden', !hasExpiredBottle);
+      }
+    }
+
+    function renderApp() {
+      const container = document.getElementById('app-content');
+      if (!container) return;
+
+      updateNavBarState();
+
+      if (appState.activeTab === 'soins') {
+        container.innerHTML = renderSoinsTab();
+      } else if (appState.activeTab === 'rdv') {
+        container.innerHTML = renderRdvTab();
+      } else if (appState.activeTab === 'planning') {
+        container.innerHTML = renderPlanningTab();
+      } else if (appState.activeTab === 'flacons') {
+        container.innerHTML = renderFlaconsAndJournalTab();
+      }
+    }
+
+    // ------------------------------------------------------------------------
+    // 9. DÉMARRAGE IMMÉDIAT DE L'APPLICATION
+    // ------------------------------------------------------------------------
+    window.addEventListener('DOMContentLoaded', () => {
+      renderCaregiverBar();
+      renderApp();
+      initFirebaseSync();
+    });
+  </script>
+</body>
+</html>
